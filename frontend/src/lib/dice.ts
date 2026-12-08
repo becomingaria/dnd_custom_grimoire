@@ -24,6 +24,8 @@ export interface RolledDie {
     value: number
     /** Not counted toward the total (e.g. the lower d20 at advantage). */
     dropped?: boolean
+    /** Part of a matching pair under Conviction: counts twice. */
+    doubled?: boolean
 }
 
 export type Advantage = "normal" | "advantage" | "disadvantage"

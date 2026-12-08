@@ -170,13 +170,15 @@ export default function DieFace({
 
     return (
         <motion.div
-            initial={{ rotate: -90, scale: 0.4, opacity: 0 }}
-            animate={{ rotate: 0, scale: 1, opacity: 1 }}
+            // Lands where the tumbling die was: fully visible, settling from a
+            // slight tilt (no fade or grow, so nothing pops in).
+            initial={{ rotate: index % 2 ? 14 : -14, y: -3 }}
+            animate={{ rotate: 0, y: 0 }}
             transition={{
                 type: "spring",
-                stiffness: 320,
-                damping: 18,
-                delay: Math.min(index, 12) * 0.035,
+                stiffness: 380,
+                damping: 14,
+                delay: Math.min(index, 12) * 0.02,
             }}
             className={`flex flex-col items-center font-mono leading-none ${tone}`}
             title={`d${sides}: ${value}${doubled ? " (doubled)" : ""}${dropped ? " (not counted)" : ""}`}

@@ -14,6 +14,12 @@ browser). When it's on:
 - spells show a **Cast with Conviction** button (spell drawers and the
   Prepared Spells list) that opens the tray pre-filled with the spell and level
 - d20 rolls offer **Spend 10 Conviction for +10** (*Adjusting a Roll*)
+- the **Roll** tab offers only d6 and d12, and matching pairs count double
+  (within each die type); both tabs show the sum term by term
+
+The Cast tab works with one of your characters or with a score entered by
+hand (current, maximum and level, saved in the browser). Typing a spell that's
+in the grimoire fills in its level; Enter casts.
 
 Conviction is tracked per character: `currentConviction` (may be negative) and
 `convictionLockedOut`. The maximum is the character's **Total Conviction**,
@@ -57,7 +63,8 @@ These are the interpretations the code uses. Each is a one-line change in
 7. **Rests and regained slots refill up to the maximum,** never past it.
    Warlocks also refill on a short rest.
 8. **Twinned Spell** costs ½ the spell's level rounded down, minimum 1.
-9. **Dreamtime** discards 1s and 2s before doubles are paired.
+9. **Dreamtime** discards 1s, 1s and 2s, or 1s to 3s (chosen in the tray,
+   depending on the circumstances) before doubles are paired.
 10. **Blood Magic** rolls d12s (doubles still apply) and the total is paid in
     hit points; Conviction doesn't change.
 

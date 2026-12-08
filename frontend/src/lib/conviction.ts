@@ -5,7 +5,7 @@
  * tested without the UI. Interpretations of ambiguous wording are marked
  * "RULING" and documented in docs/CONVICTION_RULES.md.
  */
-import { rollDice, rollDie } from "./dice"
+import { rollDice, rollDie, type PoolRoll } from "./dice"
 
 // ─── Caster types ─────────────────────────────────────────────────────────────
 
@@ -136,8 +136,8 @@ export interface CastOptions {
     metamagic?: string[]
     /** Extra d6 the GM asks for (improvised effects, beyond your level…). */
     extraDice?: number
-    /** Dreamtime: 1s and 2s are discarded from the roll. */
-    dreamtime?: boolean
+    /** Dreamtime: faces up to this value are discarded (1, 2 or 3; 0 = off). */
+    dreamtime?: number
     /** Blood Magic: d12s, paid from hit points instead of Conviction. */
     bloodMagic?: boolean
 }
@@ -204,7 +204,7 @@ export interface ScoredDie {
     value: number
     /** Counted at twice its face value (part of a matching pair). */
     doubled: boolean
-    /** Discarded in Dreamtime (a 1 or 2). */
+    /** Discarded in Dreamtime (at or below its discard level). */
     discarded: boolean
     points: number
 }
@@ -222,12 +222,12 @@ export interface ScoredRoll {
  */
 export function scoreConvictionRoll(
     values: number[],
-    opts: { doubles: boolean; dreamtime?: boolean },
+    opts: { doubles: boolean; dreamtime?: number },
 ): ScoredRoll {
     const dice: ScoredDie[] = values.map((value) => ({
         value,
         doubled: false,
-        discarded: !!opts.dreamtime && value <= 2,
+        discarded: value <= (opts.dreamtime ?? 0),
         points: 0,
     }))
 
@@ -251,7 +251,33 @@ export function scoreConvictionRoll(
     return { dice, total: dice.reduce((s, d) => s + d.points, 0), pairs }
 }
 
-export function rollConviction(plan: CastPlan, dreamtime = false): ScoredRoll {
+/**
+ * Conviction doubles on an ordinary tray roll: matching pairs are doubled
+ * within each die type (a d6 never pairs with a d12).
+ */
+export function applyDoubles(roll: PoolRoll): PoolRoll {
+    const dice = roll.dice.map((d) => ({ ...d, doubled: false }))
+    const bySides = new Map<number, number[]>()
+    dice.forEach((d, i) => {
+        if (d.dropped) return
+        bySides.set(d.sides, [...(bySides.get(d.sides) ?? []), i])
+    })
+    for (const idx of bySides.values()) {
+        const scored = scoreConvictionRoll(
+            idx.map((i) => dice[i].value),
+            { doubles: true },
+        )
+        scored.dice.forEach((s, j) => (dice[idx[j]].doubled = s.doubled))
+    }
+    const total =
+        dice
+            .filter((d) => !d.dropped)
+            .reduce((sum, d) => sum + (d.doubled ? d.value * 2 : d.value), 0) +
+        roll.modifier
+    return { ...roll, dice, total }
+}
+
+export function rollConviction(plan: CastPlan, dreamtime = 0): ScoredRoll {
     return scoreConvictionRoll(rollDice(plan.count, plan.dieSides), {
         doubles: plan.doubles,
         dreamtime,

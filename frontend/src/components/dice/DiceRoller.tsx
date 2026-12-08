@@ -1,7 +1,9 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { motion } from "framer-motion"
 import { Dices, Minus, Plus, Sparkles, X } from "lucide-react"
 import DieFace, { DieShape } from "./DieFace"
+import RollWork, { RollWorkPlaceholder } from "./RollWork"
+import RollingDice, { ROLL_MS } from "./RollingDice"
 import { useDiceTray } from "@/context/DiceTrayContext"
 import { useConviction } from "@/hooks/useConviction"
 import {
@@ -14,9 +16,12 @@ import {
     type DieSides,
     type PoolRoll,
 } from "@/lib/dice"
-import { ADJUST_BONUS, ADJUST_COST, canAdjustRoll } from "@/lib/conviction"
+import { ADJUST_BONUS, ADJUST_COST, applyDoubles, canAdjustRoll } from "@/lib/conviction"
 
 const MAX_PER_DIE = 50
+
+/** Conviction casting only uses d6s (and d12s for Blood Magic). */
+const CONVICTION_DICE: readonly DieSides[] = [6, 12]
 
 export default function DiceRoller() {
     const { convictionEnabled, addHistory } = useDiceTray()
@@ -28,9 +33,24 @@ export default function DiceRoller() {
         (PoolRoll & { adjusted?: boolean }) | null
     >(null)
     const [adjustError, setAdjustError] = useState<string | null>(null)
+    const [rolling, setRolling] = useState<number[] | null>(null)
 
     const dieCount = DIE_SIDES.reduce((n, s) => n + (pool[s] ?? 0), 0)
     const singleD20 = isSingleD20(pool)
+    // Advantage/disadvantage drops a d20: keep a line for it in the sum box.
+    const withDropped = singleD20 && advantage !== "normal"
+    const pickable = convictionEnabled ? CONVICTION_DICE : DIE_SIDES
+
+    // Turning Conviction on drops any dice it doesn't use from the pool.
+    useEffect(() => {
+        if (!convictionEnabled) return
+        setPool((p) => {
+            const kept: DicePool = {}
+            for (const s of CONVICTION_DICE) if (p[s]) kept[s] = p[s]
+            return Object.keys(kept).length === Object.keys(p).length ? p : kept
+        })
+        setAdvantage("normal")
+    }, [convictionEnabled])
 
     function change(sides: DieSides, delta: number) {
         setPool((p) => {
@@ -42,9 +62,19 @@ export default function DiceRoller() {
         })
     }
 
-    function roll() {
-        if (!dieCount) return
-        const r = rollPool(pool, modifier, singleD20 ? advantage : "normal")
+    async function roll() {
+        if (!dieCount || rolling) return
+        setResult(null)
+        setAdjustError(null)
+        setRolling(
+            DIE_SIDES.flatMap((s) => Array.from({ length: pool[s] ?? 0 }, () => s as number)),
+        )
+        await new Promise((r) => setTimeout(r, ROLL_MS))
+        setRolling(null)
+        const plain = rollPool(pool, modifier, singleD20 ? advantage : "normal")
+        // Under Conviction, matching pairs count double.
+        const r = convictionEnabled ? applyDoubles(plain) : plain
+        const pairs = r.dice.filter((d) => d.doubled).length / 2
         setResult(r)
         addHistory({
             label:
@@ -53,9 +83,12 @@ export default function DiceRoller() {
                     ? advantage === "advantage"
                         ? " (adv)"
                         : " (dis)"
-                    : ""),
+                    : "") +
+                (pairs ? ` · ${pairs} double${pairs > 1 ? "s" : ""}` : ""),
             detail: r.dice
-                .map((d) => (d.dropped ? `(${d.value})` : String(d.value)))
+                .map((d) =>
+                    d.dropped ? `(${d.value})` : d.doubled ? `${d.value}×2` : String(d.value),
+                )
                 .join(", "),
             total: r.total,
         })
@@ -91,8 +124,10 @@ export default function DiceRoller() {
     return (
         <div className='space-y-4'>
             {/* Dice picker */}
-            <div className='grid grid-cols-4 gap-2 sm:grid-cols-7'>
-                {DIE_SIDES.map((sides) => {
+            <div
+                className={`grid gap-2 ${convictionEnabled ? "grid-cols-2" : "grid-cols-4 sm:grid-cols-7"}`}
+            >
+                {pickable.map((sides) => {
                     const count = pool[sides] ?? 0
                     return (
                         <motion.button
@@ -141,8 +176,11 @@ export default function DiceRoller() {
                     <StepButton label='Decrease modifier' onClick={() => setModifier((m) => m - 1)}>
                         <Minus size={12} />
                     </StepButton>
-                    <span className='min-w-10 text-center'>
+                    <span className='flex min-w-12 flex-col items-center leading-none'>
                         {modifier >= 0 ? `+${modifier}` : modifier}
+                        <span className='mt-0.5 font-rajdhani text-[9px] uppercase tracking-wider text-grimoire-text-faint'>
+                            modifier
+                        </span>
                     </span>
                     <StepButton label='Increase modifier' onClick={() => setModifier((m) => m + 1)}>
                         <Plus size={12} />
@@ -186,8 +224,8 @@ export default function DiceRoller() {
 
             <motion.button
                 type='button'
-                onClick={roll}
-                disabled={!dieCount}
+                onClick={() => void roll()}
+                disabled={!dieCount || !!rolling}
                 whileTap={{ scale: 0.97 }}
                 className='btn-primary flex w-full items-center justify-center gap-2 py-2.5'
             >
@@ -197,16 +235,17 @@ export default function DiceRoller() {
                     : "Tap dice to add them"}
             </motion.button>
 
-            {/* Result */}
-            {result && (
-                <div
-                    className='space-y-3 rounded-xl border border-grimoire-border bg-grimoire-surface/60 p-3'
-                    aria-live='polite'
-                >
-                    <div className='flex items-baseline justify-between gap-3'>
-                        <span className='font-rajdhani text-sm text-grimoire-text-muted'>
-                            {result.notation}
-                        </span>
+            {/* Result: always the same card, so the tray doesn't jump between
+                empty, rolling and rolled. */}
+            <div
+                className='space-y-3 rounded-xl border border-grimoire-border bg-grimoire-surface/60 p-3'
+                aria-live='polite'
+            >
+                <div className='flex items-baseline justify-between gap-3'>
+                    <span className='flex-1 font-rajdhani text-sm text-grimoire-text-muted'>
+                        {result ? result.notation : rolling ? "Rolling…" : "No roll yet"}
+                    </span>
+                    {result ? (
                         <motion.span
                             key={`${result.total}-${result.adjusted}`}
                             initial={{ scale: 1.4, opacity: 0 }}
@@ -215,31 +254,67 @@ export default function DiceRoller() {
                         >
                             {result.total}
                         </motion.span>
-                    </div>
-                    <div className='flex flex-wrap gap-1.5'>
-                        {result.dice.map((d, i) => (
+                    ) : (
+                        <span className='font-cinzel text-4xl font-bold text-grimoire-text-faint/40'>—</span>
+                    )}
+                    <button
+                        type='button'
+                        onClick={() => {
+                            setResult(null)
+                            setAdjustError(null)
+                        }}
+                        aria-label='Clear result'
+                        title='Clear result'
+                        disabled={!result}
+                        className={`-mr-1 flex h-7 w-7 shrink-0 items-center justify-center self-center rounded-md text-grimoire-text-faint transition-colors hover:bg-grimoire-border/40 hover:text-grimoire-text-base ${result ? "" : "invisible"}`}
+                    >
+                        <X size={14} />
+                    </button>
+                </div>
+
+                {/* One row of dice is always reserved. */}
+                <div className='flex min-h-[64px] flex-wrap content-start gap-1.5'>
+                    {rolling ? (
+                        <RollingDice sides={rolling} />
+                    ) : result ? (
+                        result.dice.map((d, i) => (
                             <DieFace
                                 key={i}
                                 index={i}
                                 sides={d.sides}
                                 value={d.value}
                                 dropped={d.dropped}
+                                doubled={d.doubled}
                                 size={result.dice.length > 12 ? "sm" : "md"}
                             />
-                        ))}
-                    </div>
-                    {result.modifier !== 0 && (
-                        <p className='font-rajdhani text-xs text-grimoire-text-faint'>
-                            Modifier {result.modifier > 0 ? "+" : ""}
-                            {result.modifier}
-                            {result.adjusted && ` · +${ADJUST_BONUS} Conviction`}
+                        ))
+                    ) : (
+                        <p className='self-center font-rajdhani text-xs text-grimoire-text-faint'>
+                            Tap dice above, then Roll.
                         </p>
                     )}
-                    {result.adjusted && result.modifier === 0 && (
-                        <p className='font-rajdhani text-xs text-purple-300'>
-                            +{ADJUST_BONUS} from Conviction
-                        </p>
-                    )}
+                </div>
+
+                {/* The sum box is always outlined; the sum fills it once the dice land. */}
+                {result && !rolling ? (
+                    <RollWork
+                        dice={result.dice}
+                        modifier={result.modifier}
+                        bonus={
+                            result.adjusted
+                                ? { label: "conviction", value: ADJUST_BONUS }
+                                : undefined
+                        }
+                        total={result.total}
+                        droppedLabel='dropped'
+                        reserveDropped={withDropped}
+                    />
+                ) : (
+                    <RollWorkPlaceholder withDropped={withDropped} />
+                )}
+
+                {result && (
+                    <>
                     {convictionEnabled && hasD20 && !result.adjusted && (
                         <button
                             type='button'
@@ -263,8 +338,9 @@ export default function DiceRoller() {
                             {adjustError}
                         </p>
                     )}
-                </div>
-            )}
+                    </>
+                )}
+            </div>
         </div>
     )
 }
