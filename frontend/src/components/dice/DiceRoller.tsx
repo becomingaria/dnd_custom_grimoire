@@ -1,7 +1,7 @@
 import { useState } from "react"
 import { motion } from "framer-motion"
 import { Dices, Minus, Plus, Sparkles, X } from "lucide-react"
-import DieFace from "./DieFace"
+import DieFace, { DieShape } from "./DieFace"
 import { useDiceTray } from "@/context/DiceTrayContext"
 import { useConviction } from "@/hooks/useConviction"
 import {
@@ -101,14 +101,15 @@ export default function DiceRoller() {
                             onClick={() => change(sides, 1)}
                             whileTap={{ scale: 0.92 }}
                             className={[
-                                "relative flex h-12 items-center justify-center rounded-lg border font-cinzel text-sm font-bold transition-colors",
+                                "relative flex h-16 flex-col items-center justify-center gap-1 rounded-lg border font-cinzel text-xs font-bold transition-colors",
                                 count
                                     ? "border-grimoire-primary/60 bg-grimoire-primary/15 text-grimoire-primary-light"
                                     : "border-grimoire-border bg-grimoire-surface text-grimoire-text-muted hover:border-grimoire-primary/40 hover:text-grimoire-text-base",
                             ].join(" ")}
                             aria-label={`Add a d${sides}`}
                         >
-                            d{sides === 100 ? "%" : sides}
+                            <DieShape sides={sides} className='h-7 w-7' />
+                            <span className='leading-none'>d{sides === 100 ? "%" : sides}</span>
                             {count > 0 && (
                                 <span className='absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-grimoire-primary px-1 font-mono text-[10px] text-white'>
                                     {count}

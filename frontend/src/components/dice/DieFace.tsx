@@ -92,6 +92,52 @@ const SHAPES: Record<number, Shape> = (() => {
     return { 4: d4, 6: d6, 8: d8, 10: d10, 12: d12, 20: d20, 100: d10 }
 })()
 
+/** The die's polyhedron as an outline drawing, coloured with currentColor. */
+export function DieShape({ sides, className = "" }: { sides: number; className?: string }) {
+    const shape = SHAPES[sides] ?? SHAPES[6]
+    return (
+        <svg
+            viewBox='0 0 100 100'
+            className={`overflow-visible ${className}`}
+            aria-hidden='true'
+        >
+            <polygon
+                points={pts(shape.outline)}
+                fill='currentColor'
+                fillOpacity={0.1}
+                stroke='currentColor'
+                strokeOpacity={0.75}
+                strokeWidth={4}
+                strokeLinejoin='round'
+            />
+            {shape.edges?.map(([a, b], i) => (
+                <line
+                    key={i}
+                    x1={a[0]}
+                    y1={a[1]}
+                    x2={b[0]}
+                    y2={b[1]}
+                    stroke='currentColor'
+                    strokeOpacity={0.4}
+                    strokeWidth={2.5}
+                    strokeLinecap='round'
+                />
+            ))}
+            {shape.face && (
+                <polygon
+                    points={pts(shape.face)}
+                    fill='currentColor'
+                    fillOpacity={0.12}
+                    stroke='currentColor'
+                    strokeOpacity={0.5}
+                    strokeWidth={2.5}
+                    strokeLinejoin='round'
+                />
+            )}
+        </svg>
+    )
+}
+
 /** One rolled die, drawn as its polyhedron with the value on the front face. */
 export default function DieFace({
     sides,
@@ -136,45 +182,7 @@ export default function DieFace({
             title={`d${sides}: ${value}${doubled ? " (doubled)" : ""}${dropped ? " (not counted)" : ""}`}
         >
             <div className={`relative ${box}`}>
-                <svg
-                    viewBox='0 0 100 100'
-                    className='absolute inset-0 h-full w-full overflow-visible'
-                    aria-hidden='true'
-                >
-                    <polygon
-                        points={pts(shape.outline)}
-                        fill='currentColor'
-                        fillOpacity={0.1}
-                        stroke='currentColor'
-                        strokeOpacity={0.75}
-                        strokeWidth={4}
-                        strokeLinejoin='round'
-                    />
-                    {shape.edges?.map(([a, b], i) => (
-                        <line
-                            key={i}
-                            x1={a[0]}
-                            y1={a[1]}
-                            x2={b[0]}
-                            y2={b[1]}
-                            stroke='currentColor'
-                            strokeOpacity={0.4}
-                            strokeWidth={2.5}
-                            strokeLinecap='round'
-                        />
-                    ))}
-                    {shape.face && (
-                        <polygon
-                            points={pts(shape.face)}
-                            fill='currentColor'
-                            fillOpacity={0.12}
-                            stroke='currentColor'
-                            strokeOpacity={0.5}
-                            strokeWidth={2.5}
-                            strokeLinejoin='round'
-                        />
-                    )}
-                </svg>
+                <DieShape sides={sides} className='absolute inset-0 h-full w-full' />
                 <span
                     className={`absolute inset-x-0 -translate-y-1/2 text-center font-bold ${font} ${number}`}
                     style={{ top: `${shape.textY}%`, textShadow: "0 1px 2px rgba(0,0,0,0.9)" }}
